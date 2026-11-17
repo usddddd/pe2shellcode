@@ -15,6 +15,8 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SRC_DIR="$SCRIPT_DIR/src"
 BIN_DIR="$SCRIPT_DIR/../bin"
 
+#PP_X64="x86_64-w64-mingw32-g++"
+#PP_X86="i686-w64-mingw32-g++"
 CC_X64="x86_64-w64-mingw32-gcc"
 CC_X86="i686-w64-mingw32-gcc"
 OBJCOPY_X64="x86_64-w64-mingw32-objcopy"
@@ -55,6 +57,7 @@ build_stub() {
     local name="$1"    # e.g. peload or dotnet
     local arch="$2"    # x86 or x64
     local src="$SRC_DIR/${name}.c"
+#    local cpp_src="$SRC_DIR/${name}.cpp"
     local obj="/tmp/${name}.${arch}.o"
     local elf="/tmp/${name}.${arch}.elf"
     local out="$BIN_DIR/${name}.${arch}.bin"
@@ -63,16 +66,21 @@ build_stub() {
 
     if [[ "$arch" == "x64" ]]; then
         CC="$CC_X64"
+#        PP="$PP_X64"
         OBJCOPY="$OBJCOPY_X64"
         EXTRA="$CFLAGS_X64 -D_WIN64"
     else
         CC="$CC_X86"
+#        PP="$PP_X86"
         OBJCOPY="$OBJCOPY_X86"
         EXTRA="$CFLAGS_X86"
     fi
 
     # Compile to object
     $CC $CFLAGS_COMMON $EXTRA -c -o "$obj" "$src"
+    
+    # Compile cpp stubs to object 
+    # $PP $CFLAGS_COMMON $EXTRA -c -o "$obj" "$cpp_src"
 
     # Link: produce minimal PE with only .text
     $CC $CFLAGS_COMMON $EXTRA $LDFLAGS -o "$elf" "$obj"
