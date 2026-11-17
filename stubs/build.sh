@@ -88,10 +88,12 @@ echo "Building PE loader stubs..."
 mkdir -p "$BIN_DIR"
 check_tools
 
-build_stub peload x86
-build_stub peload x64
-build_stub dotnet x86
-build_stub dotnet x64
+build_stub peload  x86
+build_stub peload  x64
+build_stub dotnet  x86
+build_stub dotnet  x64
+build_stub rdlload x86
+build_stub rdlload x64
 
 echo ""
 echo "Done. Output in $BIN_DIR/"
