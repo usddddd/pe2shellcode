@@ -21,7 +21,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/adamfowl/pe2shellcode/pe2shellcode"
+	"github.com/usddddd/pe2shellcode/pe2shellcode"
 )
 
 func main() {

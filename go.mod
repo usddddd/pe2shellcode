@@ -1,4 +1,4 @@
-module github.com/adamfowl/pe2shellcode
+module github.com/usddddd/pe2shellcode
 
 go 1.21
 
