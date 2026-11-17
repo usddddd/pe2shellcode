@@ -8,7 +8,7 @@
 //
 // or directly:
 //
-//	go generate github.com/adamfowl/pe2shellcode/stubs
+//	go generate github.com/usddddd/pe2shellcode/stubs
 //
 // Prerequisites: mingw-w64 (x86_64-w64-mingw32-gcc, i686-w64-mingw32-gcc).
 // See stubs/build.sh for install instructions.
