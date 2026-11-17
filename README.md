@@ -93,3 +93,16 @@ The tests cover:
 - `buildArgv` formatting
 - `Convert` error handling (missing file, missing bin dir)
 - Full pipeline with a synthesised minimal PE32 + placeholder stubs
+
+
+### Building stubs 
+# 1. Install mingw-w64
+sudo apt-get install gcc-mingw-w64   # Ubuntu/Debian
+
+# 2. Build the .bin files
+go generate ./stubs/...
+# or directly:
+bash stubs/build.sh
+
+# 3. The Go packer will now find them automatically
+go run ./cmd/pe2shellcode -f target.exe -b bin/ -o out.bin
