@@ -7,7 +7,7 @@ Optionally compresses (zlib) and XOR-obfuscates the payload.
 
 ```
 pe2shellcode/
-├── pe2shellcode/        # importable library package
+├── pkg/        # importable library package
 │   ├── pe2shellcode.go
 │   └── pe2shellcode_test.go
 ├── cmd/pe2shellcode/    # CLI binary
@@ -82,7 +82,7 @@ if err != nil {
 ## Running tests
 
 ```bash
-go test ./pe2shellcode/... -v
+go test ./pkg/... -v
 ```
 
 The tests cover:
