@@ -68,10 +68,11 @@ typedef int    BOOL;
 #define IMAGE_SCN_MEM_WRITE        0x80000000
 #define IMAGE_SCN_CNT_UNINITIALIZED_DATA 0x00000080
 
-#define IMAGE_DIRECTORY_ENTRY_EXPORT   0
-#define IMAGE_DIRECTORY_ENTRY_IMPORT   1
-#define IMAGE_DIRECTORY_ENTRY_BASERELOC 5
-#define IMAGE_DIRECTORY_ENTRY_TLS      9
+#define IMAGE_DIRECTORY_ENTRY_EXPORT        0
+#define IMAGE_DIRECTORY_ENTRY_IMPORT        1
+#define IMAGE_DIRECTORY_ENTRY_EXCEPTION     3
+#define IMAGE_DIRECTORY_ENTRY_BASERELOC     5
+#define IMAGE_DIRECTORY_ENTRY_TLS           9
 #define IMAGE_DIRECTORY_ENTRY_COM_DESCRIPTOR 14
 
 #define IMAGE_ORDINAL_FLAG64  ((u64)0x8000000000000000ULL)
@@ -254,6 +255,13 @@ typedef struct {
     u32 Characteristics;
 } IMAGE_TLS_DIRECTORY64;
 
+/* x64 exception directory entry — needed for RtlAddFunctionTable */
+typedef struct {
+    u32 BeginAddress;
+    u32 EndAddress;
+    u32 UnwindInfoAddress;
+} IMAGE_RUNTIME_FUNCTION_ENTRY, *PRUNTIME_FUNCTION;
+
 #pragma pack(pop)
 
 /* ── Payload header (immediately follows stub in memory) ─────────────────── */
@@ -277,6 +285,7 @@ typedef HANDLE (WINAPI *fnLoadLibraryA)   (const char*);
 typedef LPVOID (WINAPI *fnGetProcAddress) (HANDLE, const char*);
 typedef void   (WINAPI *fnRtlZeroMemory) (LPVOID, uptr);
 typedef u32    (WINAPI *fnRtlDecompressBuffer)(u16, u8*, u32, u8*, u32, u32*);
+typedef BOOL   (WINAPI *fnRtlAddFunctionTable)(PRUNTIME_FUNCTION, DWORD, u64);
 
 /* Entry-point typedefs */
 typedef BOOL   (*DLL_ENTRY)  (HANDLE, DWORD, LPVOID);
@@ -377,15 +386,39 @@ get_kernel32(void)
 #endif
 }
 
-/* Pre-computed FNV1a hashes for the kernel32 exports we need */
-#define HASH_VirtualAlloc    0xc8ac3c08u
-#define HASH_VirtualFree     0x1c65c1b8u
-#define HASH_VirtualProtect  0x844ff68du
-#define HASH_GetProcessHeap  0xd50a3af2u
-#define HASH_HeapAlloc       0xcba99515u
-#define HASH_HeapFree        0x34c6e14du
-#define HASH_LoadLibraryA    0x44b827d7u
-#define HASH_GetProcAddress  0x1acb5674u
+/*
+ * get_ntdll — ntdll is always the second entry in InMemoryOrderModuleList
+ * (first entry is the exe itself, second is ntdll, third is kernel32).
+ * Used to resolve ntdll exports (RtlAddFunctionTable, etc.).
+ */
+static __attribute__((always_inline)) u8*
+get_ntdll(void)
+{
+#ifdef _WIN64
+    u8 *peb   = (u8*)(uptr)__readgsqword(0x60);
+    u8 *ldr   = *(u8**)(peb + 0x18);
+    u8 *flink = *(u8**)(ldr + 0x20);  /* exe */
+    flink     = *(u8**)flink;         /* ntdll */
+    return *(u8**)(flink + 0x20);     /* DllBase */
+#else
+    u8 *peb   = (u8*)(uptr)__readfsdword(0x30);
+    u8 *ldr   = *(u8**)(peb + 0x0C);
+    u8 *flink = *(u8**)(ldr + 0x14);  /* exe */
+    flink     = *(u8**)flink;         /* ntdll */
+    return *(u8**)(flink + 0x10);     /* DllBase */
+#endif
+}
+
+/* Pre-computed FNV1a hashes for the exports we need */
+#define HASH_VirtualAlloc         0xc8ac3c08u
+#define HASH_VirtualFree          0x1c65c1b8u
+#define HASH_VirtualProtect       0x844ff68du
+#define HASH_GetProcessHeap       0xd50a3af2u
+#define HASH_HeapAlloc            0xcba99515u
+#define HASH_HeapFree             0x34c6e14du
+#define HASH_LoadLibraryA         0x44b827d7u
+#define HASH_GetProcAddress       0x1acb5674u
+#define HASH_RtlAddFunctionTable  0x4f8a1c3eu
 
 typedef struct {
     fnVirtualAlloc    VirtualAlloc;

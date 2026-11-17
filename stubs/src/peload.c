@@ -54,6 +54,8 @@ load_pe(K32 *k, const u8 *pe_data, u32 pe_len)
         &opt->DataDirectory[IMAGE_DIRECTORY_ENTRY_IMPORT];
     IMAGE_DATA_DIRECTORY *tls_dir =
         &opt->DataDirectory[IMAGE_DIRECTORY_ENTRY_TLS];
+    IMAGE_DATA_DIRECTORY *exc_dir =
+        &opt->DataDirectory[IMAGE_DIRECTORY_ENTRY_EXCEPTION];
     u32 is_dll = nt->FileHeader.Characteristics & IMAGE_FILE_DLL;
 #else
     IMAGE_NT_HEADERS32 *nt =
@@ -188,7 +190,25 @@ load_pe(K32 *k, const u8 *pe_data, u32 pe_len)
         }
     }
 
-    /* 6. TLS callbacks */
+    /* 6. x64 SEH: register the exception handler table with ntdll so that
+     *    __try/__except and C++ exceptions unwind correctly through the
+     *    dynamically-loaded image.  x86 uses frame-based SEH stored on the
+     *    stack and needs no registration step. */
+#ifdef _WIN64
+    if (exc_dir->VirtualAddress && exc_dir->Size) {
+        fnRtlAddFunctionTable RtlAddFunctionTable =
+            (fnRtlAddFunctionTable)resolve_export(
+                get_ntdll(), HASH_RtlAddFunctionTable);
+        if (RtlAddFunctionTable) {
+            PRUNTIME_FUNCTION rf =
+                (PRUNTIME_FUNCTION)(mem + exc_dir->VirtualAddress);
+            DWORD count = exc_dir->Size / sizeof(IMAGE_RUNTIME_FUNCTION_ENTRY);
+            RtlAddFunctionTable(rf, count, (u64)(uptr)mem);
+        }
+    }
+#endif
+
+    /* 7. TLS callbacks */
     if (tls_dir->VirtualAddress) {
 #ifdef _WIN64
         IMAGE_TLS_DIRECTORY64 *tls =
@@ -208,14 +228,14 @@ load_pe(K32 *k, const u8 *pe_data, u32 pe_len)
         }
     }
 
-    /* 7. Apply per-section final protections */
+    /* 8. Apply per-section final protections */
     for (u16 i = 0; i < nt->FileHeader.NumberOfSections; i++) {
         DWORD old, prot = section_protect(sec[i].Characteristics);
         k->VirtualProtect(mem + sec[i].VirtualAddress,
                           sec[i].VirtualSize, prot, &old);
     }
 
-    /* 8. Jump to entry point */
+    /* 9. Jump to entry point */
     u8 *ep = mem + ep_rva;
     if (is_dll) {
         ((DLL_ENTRY)ep)((HANDLE)mem, DLL_PROCESS_ATTACH, NULL);
