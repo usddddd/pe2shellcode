@@ -50,9 +50,15 @@ type Options struct {
 	// Params are extra argv parameters passed to the PE at runtime.
 	Params []string
 	// BinDir is the directory containing the loader stubs:
-	//   peload.x86.bin, peload.x64.bin, dotnet.x86.bin, dotnet.x64.bin
+	//   peload.x86.bin, peload.x64.bin, dotnet.x86.bin, dotnet.x64.bin,
+	//   rdlload.x86.bin, rdlload.x64.bin
 	// Defaults to "bin" relative to the working directory.
 	BinDir string
+	// Reflective selects the reflective DLL loader stub (rdlload.*.bin).
+	// Use this when the input is a DLL and you want it to carry its own
+	// loader so it can bootstrap itself from any raw-bytes injection.
+	// Ignored when the input is a .NET assembly.
+	Reflective bool
 }
 
 // Result holds the output of a successful conversion.
@@ -67,6 +73,8 @@ type Result struct {
 	Compressed bool
 	// Garbled reports whether XOR obfuscation was applied.
 	Garbled bool
+	// Reflective reports whether the reflective DLL loader was used.
+	Reflective bool
 }
 
 // Convert turns a PE file into a shellcode blob according to opts.
@@ -128,7 +136,7 @@ func Convert(opts Options) (*Result, error) {
 	comp.byts(key)
 
 	// --- prepend loader stub ---
-	loaderBytes, err := loadBoot(opts.BinDir, a, isAsm)
+	loaderBytes, err := loadBoot(opts.BinDir, a, isAsm, opts.Reflective)
 	if err != nil {
 		return nil, fmt.Errorf("load boot stub: %w", err)
 	}
@@ -151,6 +159,7 @@ func Convert(opts Options) (*Result, error) {
 		IsDotNet:   isAsm,
 		Compressed: opts.Compress,
 		Garbled:    opts.Garble,
+		Reflective: opts.Reflective && !isAsm,
 	}, nil
 }
 
@@ -185,11 +194,16 @@ func isAssembly(f *pe.File) bool {
 }
 
 // loadBoot reads the appropriate loader stub binary from binDir.
-func loadBoot(binDir, a string, isAsm bool) ([]byte, error) {
+// Precedence: .NET assembly → dotnet stub; reflective DLL → rdlload stub;
+// otherwise → standard peload stub.
+func loadBoot(binDir, a string, isAsm, reflective bool) ([]byte, error) {
 	var name string
-	if isAsm {
+	switch {
+	case isAsm:
 		name = fmt.Sprintf("dotnet.%s.bin", a)
-	} else {
+	case reflective:
+		name = fmt.Sprintf("rdlload.%s.bin", a)
+	default:
 		name = fmt.Sprintf("peload.%s.bin", a)
 	}
 	path := filepath.Join(binDir, name)
