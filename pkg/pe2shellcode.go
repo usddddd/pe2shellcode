@@ -77,6 +77,11 @@ type Result struct {
 	Reflective bool
 }
 
+// Check if the PE file in question is a DLL
+func isDLL(f *pe.File) bool {
+	return f.NtHeader.FileHeader.Characteristics&0x2000 != 0 // IMAGE_FILE_DLL
+}
+
 // Convert turns a PE file into a shellcode blob according to opts.
 // If opts.Output is set the shellcode is also written to that path.
 func Convert(opts Options) (*Result, error) {
@@ -98,6 +103,7 @@ func Convert(opts Options) (*Result, error) {
 
 	a := arch(peFile)
 	isAsm := isAssembly(peFile)
+	isDLL := isDLL(peFile)
 
 	// --- read raw PE bytes ---
 	fileBytes, err := os.ReadFile(opts.File)
@@ -136,7 +142,7 @@ func Convert(opts Options) (*Result, error) {
 	comp.byts(key)
 
 	// --- prepend loader stub ---
-	loaderBytes, err := loadBoot(opts.BinDir, a, isAsm, opts.Reflective)
+	loaderBytes, err := loadBoot(opts.BinDir, a, isAsm, opts.Reflective || isDLL)
 	if err != nil {
 		return nil, fmt.Errorf("load boot stub: %w", err)
 	}
